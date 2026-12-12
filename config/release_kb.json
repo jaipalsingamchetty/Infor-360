@@ -1,0 +1,208 @@
+{
+  "_comment": "Indicative lifecycle reference used by the Platform Health module. Confirm against Infor's current lifecycle policy (Infor Concierge / support portal) and Microsoft / Oracle / IBM lifecycle pages before quoting to a client. Edit freely: the analyzer only reads this file.",
+  "as_of": "2026-12",
+  "products": {
+    "ln": {
+      "latest": "CloudSuite LN (multi-tenant, continuous updates) / LN 10.8 on-premises",
+      "releases": [
+        {
+          "match": "Baan IV",
+          "status": "Unsupported",
+          "score": 10
+        },
+        {
+          "match": "Baan V",
+          "status": "Unsupported",
+          "score": 10
+        },
+        {
+          "match": "FP",
+          "status": "Unsupported",
+          "score": 20
+        },
+        {
+          "match": "10.3",
+          "status": "Unsupported",
+          "score": 25
+        },
+        {
+          "match": "10.4",
+          "status": "Sustaining / extended only",
+          "score": 35
+        },
+        {
+          "match": "10.5",
+          "status": "Sustaining / extended only",
+          "score": 45
+        },
+        {
+          "match": "10.6",
+          "status": "Sustaining / extended only",
+          "score": 55
+        },
+        {
+          "match": "10.7",
+          "status": "Mainstream (ageing)",
+          "score": 70
+        },
+        {
+          "match": "10.8",
+          "status": "Mainstream",
+          "score": 85
+        },
+        {
+          "match": "CloudSuite",
+          "status": "Current (multi-tenant)",
+          "score": 100
+        }
+      ]
+    },
+    "m3": {
+      "latest": "M3 Cloud Edition (multi-tenant, continuous updates) / M3 13.4 on-premises",
+      "releases": [
+        {
+          "match": "Movex",
+          "status": "Unsupported",
+          "score": 10
+        },
+        {
+          "match": "13.1",
+          "status": "Unsupported",
+          "score": 25
+        },
+        {
+          "match": "13.2",
+          "status": "Unsupported",
+          "score": 30
+        },
+        {
+          "match": "13.3",
+          "status": "Sustaining / extended only",
+          "score": 45
+        },
+        {
+          "match": "13.4",
+          "status": "Mainstream (last on-premises line)",
+          "score": 65
+        },
+        {
+          "match": "Cloud Edition",
+          "status": "Current (multi-tenant)",
+          "score": 100
+        }
+      ]
+    },
+    "csi": {
+      "latest": "CloudSuite Industrial (multi-tenant, continuous updates) / CSI 10.x on-premises",
+      "releases": [
+        {
+          "match": "SyteLine 7",
+          "status": "Unsupported",
+          "score": 10
+        },
+        {
+          "match": "8.",
+          "status": "Unsupported",
+          "score": 25
+        },
+        {
+          "match": "9.00",
+          "status": "Sustaining / extended only",
+          "score": 40
+        },
+        {
+          "match": "9.01",
+          "status": "Sustaining / extended only",
+          "score": 50
+        },
+        {
+          "match": "9.02",
+          "status": "Mainstream (ageing)",
+          "score": 65
+        },
+        {
+          "match": "10.",
+          "status": "Mainstream",
+          "score": 85
+        },
+        {
+          "match": "CloudSuite",
+          "status": "Current (multi-tenant)",
+          "score": 100
+        }
+      ]
+    }
+  },
+  "databases": [
+    {
+      "match": "2012",
+      "status": "Out of support (ended Jul 2022)",
+      "score": 10
+    },
+    {
+      "match": "(2014)",
+      "status": "Out of support (ended Jul 2024)",
+      "score": 15
+    },
+    {
+      "match": "(2016)",
+      "status": "Out of support (extended support ended Jul 2026)",
+      "score": 20
+    },
+    {
+      "match": "(2017)",
+      "status": "Extended support until Oct 2027",
+      "score": 50
+    },
+    {
+      "match": "(2019)",
+      "status": "Extended support until Jan 2030",
+      "score": 75
+    },
+    {
+      "match": "(2022)",
+      "status": "Mainstream",
+      "score": 95
+    },
+    {
+      "match": "(2025)",
+      "status": "Mainstream",
+      "score": 100
+    },
+    {
+      "match": "11g",
+      "status": "Out of support",
+      "score": 10
+    },
+    {
+      "match": "12c",
+      "status": "Out of support",
+      "score": 15
+    },
+    {
+      "match": "19c",
+      "status": "Long-term release (premier support to 2029)",
+      "score": 85
+    },
+    {
+      "match": "23ai",
+      "status": "Long-term release",
+      "score": 100
+    },
+    {
+      "match": "IBM i 7.3",
+      "status": "Out of support",
+      "score": 20
+    },
+    {
+      "match": "IBM i 7.4",
+      "status": "Supported",
+      "score": 70
+    },
+    {
+      "match": "IBM i 7.5",
+      "status": "Supported",
+      "score": 90
+    }
+  ]
+}

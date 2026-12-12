@@ -1,0 +1,22 @@
+{
+  "_comment": "ION API Gateway endpoints used by the CloudSuite connector. Paths are appended to <iu>/<ti>. Adjust per tenant if Infor changes a route; entries with verify=true should be confirmed with Connect > Test queries.",
+  "compass": {
+    "submit": "/DATAFABRIC/compass/v2/jobs/",
+    "status": "/DATAFABRIC/compass/v2/jobs/{queryId}/status/",
+    "result": "/DATAFABRIC/compass/v2/jobs/{queryId}/result/",
+    "page_size": 10000,
+    "poll_seconds": 2,
+    "timeout_seconds": 600
+  },
+  "m3_mi": "/M3/m3api-rest/v2/execute/{program}/{transaction}",
+  "m3_mi_calls": [
+    {"dataset": "users", "program": "MNS150MI", "transaction": "LstUserData", "verify": true,
+     "map": {"user_id": "USID", "name": "TX40", "status": "STAT"}},
+    {"dataset": "companies", "program": "MNS100MI", "transaction": "LstDivisions", "verify": true,
+     "map": {"company": "DIVI", "name": "CONM", "currency": "LOCD"}}
+  ],
+  "ifs_users": {"path": "/ifsservice/usermgt/v2/users/search", "verify": true,
+                "map": {"user_id": "userName", "name": "displayName", "status": "status", "user_type": "userType", "last_login": "lastLoginDate"}},
+  "ln_compass_table": "{table}",
+  "_ln_note": "In the Data Lake LN tables are published per object without the company suffix (e.g. tdsls400). If your tenant uses a different naming (for example LN_tdsls400) set ln_compass_table to LN_{table}."
+}
