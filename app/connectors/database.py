@@ -15,6 +15,10 @@ from .queries import queries_for
 ROW_LIMIT = 200_000
 
 
+class Rows(list):
+    columns: list[str] = []
+
+
 def _connect(p: dict):
     db = p.get("db_type", "sqlserver")
     timeout = int(p.get("timeout") or 30)
@@ -64,8 +68,9 @@ def _executor(con):
         try:
             cur.execute(sql)
             cols = [c[0].lower() for c in cur.description or []]
-            rows = cur.fetchmany(ROW_LIMIT)
-            return [dict(zip(cols, r)) for r in rows]
+            rows = Rows(dict(zip(cols, r)) for r in cur.fetchmany(ROW_LIMIT))
+            rows.columns = cols           # lets the runner see column names even when a table is empty
+            return rows
         finally:
             cur.close()
     return run

@@ -125,3 +125,74 @@ QUERIES = [
                  (SELECT COUNT(*) FROM {s}ttcibd001{co}) AS total,
                  COALESCE(SUM(n),0) AS failing FROM (SELECT COUNT(*) AS n FROM {s}ttcibd001{co} GROUP BY UPPER(t_dsca) HAVING COUNT(*) > 1) d"""},
 ]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Version fallbacks. Tried in order when the catalogue query fails. ``auto`` variants read the table's real columns
+# first, so renamed columns between Baan IV, Baan V, LN FP and LN 10.x / CloudSuite are picked up automatically.
+_ACTIVE = {"1": "Active", "2": "Inactive", "*": "Active"}
+_LIC = {"1": "Full", "2": "Limited", "3": "Service", "*": "Unknown"}
+_YES = {"1": "1", "*": "0"}
+
+
+def _cust(table: str, name_cols: list, typ: str, layer: str, touches: int) -> dict:
+    return {"label": f"auto: {table} customer VRC", "auto": "rows", "table": "{s}" + table,
+            "cols": {"object_id": name_cols, "name": name_cols, "area": ["t_cmod", "t_modu"], "owner": ["t_cust", "t_cvrc", "t_vrc"],
+                     "description": ["t_desc", "t_dsca"]},
+            "required": ["name", "owner"], "where": "{nonblank:owner} AND {col:owner} NOT LIKE '%stnd%'",
+            "const_rows": {"type": typ, "layer": layer, "touches_standard": touches, "lines": 0}}
+
+
+def _count(table: str, dates: list, process: str, document: str) -> list:
+    return [{"label": f"auto: {table} date column", "auto": "count", "table": "{s}" + table + "{co}", "date": dates,
+             "const": {"process": process, "document": document, "company": "{co}"}}]
+
+
+ALTERNATIVES = {
+    "companies": [{"label": "auto: ttaad100", "auto": "rows", "table": "{s}tttaad100000",
+                   "cols": {"company": ["t_comp", "t_cpny"], "name": ["t_desc", "t_nama", "t_dsca"], "currency": ["t_ccur", "t_hcur"]},
+                   "required": ["company"], "const_rows": {"status": "Active"}}],
+    "sites": [{"label": "auto: whwmd200 warehouses (LN 10.x)", "auto": "rows", "table": "{s}twhwmd200{co}",
+               "cols": {"site": ["t_cwar"], "name": ["t_dsca", "t_desc", "t_nama"]}, "required": ["site"],
+               "const_rows": {"type": "Warehouse", "company": "{co}"}},
+              {"label": "auto: tcmcs003 warehouses (Baan)", "auto": "rows", "table": "{s}ttcmcs003{co}",
+               "cols": {"site": ["t_cwar"], "name": ["t_dsca", "t_desc"]}, "required": ["site"],
+               "const_rows": {"type": "Warehouse", "company": "{co}"}}],
+    "versions_ln": [{"label": "auto: ttadv111", "auto": "rows", "table": "{s}tttadv111000",
+                     "cols": {"component": ["t_cpac", "t_pacd"], "version": ["t_vrc", "t_cvrc", "t_vers"], "notes": ["t_desc", "t_dsca"]},
+                     "required": ["component"]}],
+    "users": [{"label": "auto: ttaad200", "auto": "rows", "table": "{s}tttaad200000",
+               "cols": {"user_id": ["t_user", "t_usid"], "name": ["t_name", "t_nama", "t_desc"], "status": ["t_actv", "t_stat", "t_blck"],
+                        "user_type": ["t_ltyp", "t_utyp", "t_type"], "is_admin": ["t_suus", "t_supu", "t_suser"],
+                        "last_login": ["t_lldt", "t_lgdt", "t_llog"]},
+               "required": ["user_id"], "map_values": {"status": _ACTIVE, "user_type": _LIC, "is_admin": _YES}}],
+    "user_roles": [{"label": "auto: ttams110", "auto": "rows", "table": "{s}tttams110000",
+                    "cols": {"user_id": ["t_user", "t_usid"], "role": ["t_role", "t_rlid"]}, "required": ["user_id", "role"]},
+                   {"label": "auto: ttaad211 (older releases)", "auto": "rows", "table": "{s}tttaad211000",
+                    "cols": {"user_id": ["t_user", "t_usid"], "role": ["t_role", "t_rlid", "t_grup"]}, "required": ["user_id", "role"]}],
+    "role_functions": [{"label": "auto: ttams200", "auto": "rows", "table": "{s}tttams200000",
+                        "cols": {"role": ["t_role", "t_rlid"], "function": ["t_sess", "t_obje", "t_prog"]}, "required": ["role", "function"]},
+                       {"label": "auto: ttams210", "auto": "rows", "table": "{s}tttams210000",
+                        "cols": {"role": ["t_role", "t_rlid"], "function": ["t_sess", "t_obje", "t_prog"]}, "required": ["role", "function"]}],
+    "cust_sessions": [_cust("tttadv200000", ["t_sess", "t_cses"], "Session", "Modification", 1)],
+    "cust_scripts": [_cust("tttadv230000", ["t_cpro", "t_prog", "t_scpt"], "Script", "Modification", 1)],
+    "cust_reports": [_cust("tttadv300000", ["t_repo", "t_crep"], "Report", "Modification", 1)],
+    "cust_tables": [_cust("tttadv420000", ["t_flno", "t_tbnm", "t_tabl"], "Table", "Data", 0)],
+    "jobs": [{"label": "auto: ttaad500", "auto": "rows", "table": "{s}tttaad500000",
+              "cols": {"job": ["t_cjob", "t_job"], "description": ["t_desc", "t_dsca"], "status": ["t_stat", "t_jsta"],
+                       "last_run": ["t_lrdt", "t_ldat", "t_date"]},
+              "required": ["job"], "map_values": {"status": {"1": "Free", "2": "Waiting", "3": "Running", "4": "Blocked", "5": "In queue", "*": "Other"}}}],
+    "job_history": [{"label": f"auto: {t}", "auto": "rows", "table": "{s}" + t,
+                     "cols": {"job": ["t_cjob", "t_job"], "started": ["t_stdt", "t_sdat", "t_strt", "t_date"],
+                              "ended": ["t_endt", "t_edat", "t_fdat"], "result": ["t_rsts", "t_stat", "t_rslt"]},
+                     "required": ["job", "started"], "where": "{col:started} >= {d30}",
+                     "map_values": {"result": {"1": "OK", "2": "Error", "*": "OK"}}} for t in ("tttaad511000", "tttaad520000", "tttaad510000")],
+    "txn_sales": _count("ttdsls400", ["t_odat", "t_ddat", "t_prdt"], "Order to Cash", "Sales orders"),
+    "txn_purchase": _count("ttdpur400", ["t_odat", "t_ddat"], "Procure to Pay", "Purchase orders"),
+    "txn_production": _count("ttisfc001", ["t_rdld", "t_osdt", "t_prdt", "t_cmdt"], "Plan to Produce", "Production orders"),
+    "txn_gl": _count("ttfgld106", ["t_dcdt", "t_trdt", "t_date"], "Record to Report", "GL transactions")
+    + _count("ttfgld102", ["t_dcdt", "t_trdt", "t_date"], "Record to Report", "GL transactions"),
+    "txn_warehouse": _count("twhinr110", ["t_trdt", "t_date"], "Warehouse Management", "Inventory transactions"),
+    "txn_service": _count("ttssoc200", ["t_osdt", "t_odat", "t_crdt"], "Service", "Service orders")
+    + _count("ttsmsc100", ["t_osdt", "t_odat", "t_crdt"], "Service", "Service orders"),
+}

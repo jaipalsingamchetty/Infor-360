@@ -78,3 +78,40 @@ QUERIES = [
      "sql": """SELECT 'Item' AS entity, 'No standard cost' AS rule, '' AS company, COUNT(*) AS total,
                  SUM(CASE WHEN M9APPR = 0 THEN 1 ELSE 0 END) AS failing FROM {s}MITFAC"""},
 ]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Version fallbacks (tried in order when the catalogue query fails); ``auto`` variants pick the columns that exist.
+def _count(table: str, dates: list, process: str, document: str) -> list:
+    return [{"label": f"auto: {table} date column", "auto": "count", "table": "{s}" + table, "date": dates, "numeric_dates": True,
+             "const": {"process": process, "document": document, "company": ""}}]
+
+
+ALTERNATIVES = {
+    "companies": [{"label": "auto: CMNDIV", "auto": "rows", "table": "{s}CMNDIV",
+                   "cols": {"company": ["CCDIVI", "CCCONO"], "name": ["CCCONM", "CCTX40"], "currency": ["CCLOCD", "CCCUCD"]},
+                   "required": ["company"], "const_rows": {"status": "Active"}},
+                  {"label": "auto: CMNCMP", "auto": "rows", "table": "{s}CMNCMP",
+                   "cols": {"company": ["JICONO", "JCCONO"], "name": ["JICONM", "JCCONM", "JITX40"]}, "required": ["company"],
+                   "const_rows": {"status": "Active"}}],
+    "facilities": [{"label": "auto: CFACIL", "auto": "rows", "table": "{s}CFACIL", "cols": {"site": ["CFFACI"], "name": ["CFFACN", "CFTX40"],
+                    "company": ["CFCONO"]}, "required": ["site"], "const_rows": {"type": "Facility"}}],
+    "warehouses": [{"label": "auto: MITWHL", "auto": "rows", "table": "{s}MITWHL", "cols": {"site": ["MWWHLO"], "name": ["MWWHNM", "MWTX40"],
+                    "company": ["MWCONO"]}, "required": ["site"], "const_rows": {"type": "Warehouse"}}],
+    "users": [{"label": "auto: CMNUSR", "auto": "rows", "table": "{s}CMNUSR",
+               "cols": {"user_id": ["JUUSID"], "name": ["JUTX40", "JUNAME", "JUTX15"], "status": ["JUSTAT"], "user_type": ["JUUSTP", "JUUSTY"]},
+               "required": ["user_id"], "map_values": {"status": {"90": "Inactive", "*": "Active"}, "user_type": {"*": "Unknown"}}}],
+    "user_roles": [{"label": f"auto: {t}", "auto": "rows", "table": "{s}" + t,
+                    "cols": {"user_id": ["KRUSID", "KPUSID", "JRUSID", "JUUSID"], "role": ["KRROLL", "KPROLL", "JRROLL"]},
+                    "required": ["user_id", "role"]} for t in ("CMNRUS", "CMNURO")],
+    "role_functions": [{"label": "auto: CMNPUS", "auto": "rows", "table": "{s}CMNPUS",
+                        "cols": {"role": ["KPROLL", "KRROLL"], "function": ["KPFNID", "KPPGNM", "KRFNID"]}, "required": ["role", "function"]}],
+    "txn_co": _count("OOHEAD", ["OAORDT", "OARLDT", "OARGDT"], "Order to Cash", "Customer orders"),
+    "txn_po": _count("MPHEAD", ["IAPUDT", "IARGDT"], "Procure to Pay", "Purchase orders"),
+    "txn_mo": _count("MWOHED", ["VHSTDT", "VHRGDT"], "Plan to Produce", "Manufacturing orders"),
+    "txn_gl": _count("FGLEDG", ["EGACDT", "EGRGDT"], "Record to Report", "GL lines"),
+    "txn_whs": _count("MITTRA", ["MTTRDT", "MTRGDT"], "Warehouse Management", "Stock transactions"),
+    "txn_ap": _count("FPLEDG", ["EPIVDT", "EPACDT", "EPRGDT"], "Procure to Pay", "Supplier invoices"),
+    "dq_item_cost": [{"label": "MITFAC unit cost (M9UCOS)", "sql": """SELECT 'Item' AS entity, 'No standard cost' AS rule, '' AS company, COUNT(*) AS total,
+                 SUM(CASE WHEN M9UCOS = 0 THEN 1 ELSE 0 END) AS failing FROM {s}MITFAC"""}],
+}

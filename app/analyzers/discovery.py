@@ -34,8 +34,12 @@ def run(ctx: AnalysisContext) -> ModuleResult:
         r.table("Installed modules", ["Module", "Process", "Transactions (12 m)", "Last activity"],
                 [[x["module"], x["area"], fmt(x["txn_12m"]), x["last_activity"]] for x in sorted(mods, key=lambda x: -x["txn_12m"])])
     ql = ctx.ev.get("query_log", [])
-    r.table("Evidence collection log", ["Query", "Dataset", "Status", "Rows", "Error"],
-            [[q["key"], q.get("dataset", ""), q["status"], q["rows"], q.get("error", "")] for q in ql])
+    r.table("Evidence collection log", ["Query", "Dataset", "Status", "Rows", "Variant used", "Errors (tried variants)"],
+            [[q["key"], q.get("dataset", ""), q["status"], q["rows"], q.get("variant", ""), q.get("error", "")] for q in ql])
+    fb = [q for q in ql if q["status"] == "ok" and q.get("variant") and not q["variant"].startswith("catalogue")]
+    if fb:
+        r.narrative.append(f"{len(fb)} queries used a version fallback (renamed or older tables/columns detected automatically); "
+                           "see 'Variant used' in the evidence collection log.")
     failed = [q for q in ql if q["status"] == "error"]
     if failed:
         r.gaps.append(f"{len(failed)} of {len(ql)} evidence queries failed (missing tables or privileges); affected views say so.")

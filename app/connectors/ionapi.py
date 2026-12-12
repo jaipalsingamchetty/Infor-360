@@ -157,10 +157,6 @@ class IONAPIConnector(BaseConnector):
             cfg = cl.cfg
             runner = SQLCatalogueRunner(self.product, "compass", lambda sql: cl.compass(_compass_sql(self.product, sql, cfg)),
                                         {**params, "schema": ""})
-            runner.values["s"] = ""
-            # Compass understands ANSI date literals; give it the Oracle-style variants
-            runner.dialect = "oracle"
-            runner.values.update({k: f"DATE '{v[1:-1]}'" for k, v in runner.values.items() if k in ("d12", "d24", "d30")})
             # LN per-company queries run once against the Data Lake object
             runner.params = {**runner.params, "companies": params.get("companies") or "000"}
             from .queries import CATALOGUES   # dictionary queries (sys.*, all_tables) do not exist in the Data Lake
@@ -196,5 +192,6 @@ class IONAPIConnector(BaseConnector):
             cl.close()
         ev = assemble(raw, log)
         ev["meta"] = {"product": self.product, "source": "ION API (Data Lake Compass)", "tenant": parse_ionapi(params["ionapi"])["ti"],
-                      "deployment": "CloudSuite multi-tenant", "release": params.get("release", "")}
+                      "deployment": "CloudSuite multi-tenant",
+                      "release": params.get("release") or "CloudSuite (multi-tenant, continuous updates)"}
         return ev

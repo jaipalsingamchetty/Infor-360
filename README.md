@@ -94,6 +94,14 @@ products. Notes:
   `per_company` run for every company found in `tttaad100000` (or the companies you list).
 - **M3** data is in `MVXJDTA` with numeric `YYYYMMDD` dates; users and function security are in the CMN* tables.
 - **CSI** application tables end in `_mst`; users and permissions are in `UserNames`, `UserGroupMap`, `AccountAuthorizations`; background tasks in `BGTaskHistory`.
+- **Version fallbacks.** Every query that varies by release has `ALTERNATIVES` (bottom of each product file): other
+  SQL, or `auto` variants that first read the table's real column names and pick from candidate lists, or count
+  documents on whichever date column exists. Older and newer releases (Baan IV to LN 10.x / CloudSuite, M3 13.x / CE,
+  SyteLine 8 to CSI 10 / CloudSuite) and all supported databases plus the Data Lake are covered by one catalogue. The
+  query log and **Test all queries** show which variant and which columns were used. The offline collector pack
+  includes the fallbacks as `<query>__altN.sql` (whole-table exports) and maps their columns on import.
+- With the ION API connector the release defaults to CloudSuite (multi-tenant); for on-premises enter the release on
+  the connection page so platform currency is scored.
 - Queries flagged `verify: True` (mainly LN tools / VRC dictionary tables, security tables and some job tables) have
   table or column names that vary by release. Run **Test all queries** on the first client and adjust the catalogue
   where needed. A failing query never stops a run: it becomes an evidence gap naming the query and the error.

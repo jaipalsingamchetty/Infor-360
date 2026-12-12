@@ -91,21 +91,142 @@ class SQLCatalogueRunner:
         self.values.update(date_literals(dialect))
         self.values.update(custom_filters(params.get("custom_prefixes") or dflt.get("custom_prefixes", "")))
         self.log: list[dict] = []
+        self._cols: dict[str, list[str] | None] = {}
+        self.compass = dialect == "compass"
+        if self.compass:                    # Data Lake Compass: ANSI SQL, no schema prefix, '||' concatenation
+            self.dialect = "oracle"
+            self.values.update({k: f"DATE '{v[1:-1]}'" for k, v in list(self.values.items()) if k in ("d12", "d24", "d30")})
+            self.values["s"] = ""
 
-    def run_query(self, q: dict, extra: dict | None = None) -> list[dict]:
-        sql = fill(sql_for(q, self.dialect), {**self.values, **(extra or {})})
-        assert_read_only(sql)
-        t0 = time.time()
+    # ------------------------------------------------------------ version-tolerant execution
+    def _variants(self, q: dict) -> list[dict]:
+        """The query itself, then its ``alternatives`` in order (older / newer releases, other column names)."""
+        main = {k: v for k, v in q.items() if k != "alternatives"}
+        out = [main] if (main.get("sql") or main.get("auto")) else []
+        for i, alt in enumerate(q.get("alternatives", []), 1):
+            out.append({"key": q["key"], "dataset": q["dataset"], "label": alt.get("label", f"alternative {i}"), **alt})
+        return out
+
+    def columns(self, table: str) -> list[str] | None:
+        """Column names of a table (lower case), read with a one-row SELECT; None if the table cannot be read."""
+        if table in self._cols:
+            return self._cols[table]
+        if self.compass:
+            sql = f"SELECT * FROM {table} LIMIT 1"
+        elif self.dialect == "sqlserver":
+            sql = f"SELECT TOP 1 * FROM {table}"
+        elif self.dialect == "oracle":
+            sql = f"SELECT * FROM {table} WHERE ROWNUM <= 1"
+        else:
+            sql = f"SELECT * FROM {table} FETCH FIRST 1 ROWS ONLY"
         try:
             rows = self.execute(sql)
-            self.log.append({"key": q["key"] + (f"[{extra['co']}]" if extra and "co" in extra else ""), "dataset": q["dataset"],
-                             "status": "ok", "rows": len(rows), "ms": int((time.time() - t0) * 1000), "error": "",
-                             "verify": bool(q.get("verify"))})
+            cols = list(getattr(rows, "columns", None) or (rows[0].keys() if rows else []))
+            self._cols[table] = [str(c).lower() for c in cols]
+        except Exception:  # noqa: BLE001
+            self._cols[table] = None
+        return self._cols[table]
+
+    def _quote(self, alias: str) -> str:
+        return f"[{alias}]" if self.dialect == "sqlserver" and not self.compass else f'"{alias}"'
+
+    def _auto_sql(self, v: dict, values: dict) -> tuple[str, dict]:
+        """Build SQL from a table and candidate column lists, picking the names this release actually has."""
+        table = fill(v["table"], values)
+        cols = self.columns(table)
+        if cols is None:
+            raise LookupError(f"table {table} not found or not readable")
+        if not cols:                                       # empty table: nothing to map, nothing to count
+            return "", {"empty": True}
+
+        def pick(cands):
+            return next((c for c in cands if c.lower() in cols), None)
+        if v["auto"] == "rows":
+            sel, chosen = [], {}
+            for out, cands in v["cols"].items():
+                c = pick(cands)
+                if c is None and out in v.get("required", []):
+                    raise LookupError(f"{table} has none of {', '.join(cands)}")
+                chosen[out] = c
+                sel.append(f"{c} AS {self._quote(out)}" if c else f"'' AS {self._quote(out)}")
+            where = f" WHERE {self._where(v['where'], chosen, values)}" if v.get("where") else ""
+            return f"SELECT {', '.join(sel)} FROM {table}{where}", {"chosen": chosen}
+        if v["auto"] == "count":
+            d = pick(v["date"])
+            if d is None:
+                raise LookupError(f"{table} has none of the date columns {', '.join(v['date'])}")
+            num = v.get("numeric_dates")
+            d12, d24 = (values["n12"], values["n24"]) if num else (values["d12"], values["d24"])
+            consts = ", ".join(f"'{fill(str(val), values)}' AS {self._quote(k)}" for k, val in v.get("const", {}).items())
+            sql = (f"SELECT {consts}, SUM(CASE WHEN {d} >= {d12} THEN 1 ELSE 0 END) AS {self._quote('count_12m')}, "
+                   f"SUM(CASE WHEN {d} >= {d24} AND {d} < {d12} THEN 1 ELSE 0 END) AS {self._quote('count_prev_12m')} FROM {table}")
+            return sql, {"chosen": {"date": d}}
+        raise ValueError(f"unknown auto kind {v['auto']}")
+
+    def _where(self, text: str, chosen: dict, values: dict) -> str:
+        """Fill ``{col:x}`` with the column chosen for output x and ``{nonblank:x}`` with a dialect-safe non-blank test."""
+        def col(name):
+            c = chosen.get(name)
+            if not c:
+                raise LookupError(f"no column for {name} in the filter")
+            return c
+
+        def rep(m):
+            kind, name = m.group(1), m.group(2)
+            c = col(name)
+            if kind == "col":
+                return c
+            return f"LTRIM(RTRIM({c})) <> ''" if self.dialect == "sqlserver" and not self.compass else f"COALESCE(TRIM({c}), '') <> ''"
+        return fill(re.sub(r"\{(col|nonblank):(\w+)\}", rep, text), values)
+
+    @staticmethod
+    def _post(v: dict, rows: list[dict], values: dict) -> list[dict]:
+        """Apply value maps (status codes etc.) and constants in Python, so the SQL stays dialect-neutral."""
+        vm, const = v.get("map_values", {}), v.get("const_rows", {})
+        if not vm and not const:
             return rows
-        except Exception as e:  # noqa: BLE001 - a failing query becomes an evidence gap
-            self.log.append({"key": q["key"], "dataset": q["dataset"], "status": "error", "rows": 0,
-                             "ms": int((time.time() - t0) * 1000), "error": str(e)[:300], "verify": bool(q.get("verify"))})
-            return []
+        out = []
+        for r in rows:
+            r = {str(k).lower(): val for k, val in r.items()}
+            for col, m in vm.items():
+                key = str(r.get(col, "")).strip()
+                r[col] = m.get(key, m.get("*", r.get(col, "")))
+            for col, val in const.items():
+                r[col] = fill(str(val), values)
+            out.append(r)
+        return out
+
+    def run_query(self, q: dict, extra: dict | None = None) -> list[dict]:
+        values = {**self.values, **(extra or {})}
+        tag = q["key"] + (f"[{extra['co']}]" if extra and "co" in extra else "")
+        errors = []
+        t0 = time.time()
+        for v in self._variants(q):
+            label = v.get("label", "catalogue")
+            try:
+                info: dict = {}
+                if v.get("auto"):
+                    sql, info = self._auto_sql(v, values)
+                else:
+                    sql = fill(sql_for(v, self.dialect), values)
+                if info.get("empty"):
+                    rows = [{**{k: fill(str(c), values) for k, c in v.get("const", {}).items()}, "count_12m": 0, "count_prev_12m": 0}] \
+                        if v.get("auto") == "count" else []
+                else:
+                    assert_read_only(sql)
+                    rows = self._post(v, list(self.execute(sql)), values)
+                detail = label + (f" ({', '.join(f'{k}={c}' for k, c in info.get('chosen', {}).items() if c)})" if info.get("chosen") else "")
+                self.log.append({"key": tag, "dataset": q["dataset"], "status": "ok", "rows": len(rows),
+                                 "ms": int((time.time() - t0) * 1000), "error": "; ".join(errors)[:300] if errors else "",
+                                 "variant": detail, "verify": bool(q.get("verify"))})
+                return rows
+            except PermissionError:
+                raise
+            except Exception as e:  # noqa: BLE001 - try the next variant; a final failure becomes an evidence gap
+                errors.append(f"{label}: {str(e)[:160]}")
+        self.log.append({"key": tag, "dataset": q["dataset"], "status": "error", "rows": 0, "ms": int((time.time() - t0) * 1000),
+                         "error": " | ".join(errors)[:600], "variant": "", "verify": bool(q.get("verify"))})
+        return []
 
     def run(self, progress: Progress, only: set[str] | None = None) -> dict:
         qs = [q for q in queries_for(self.product) if not only or q["key"] in only]

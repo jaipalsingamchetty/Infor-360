@@ -124,3 +124,52 @@ def test_ionapi_file_validation():
     with pytest.raises(ValueError):
         parse_ionapi('{"ti": "X"}')
     assert "tdsls400" in _compass_sql("ln", "SELECT * FROM ttdsls400100", {"ln_compass_table": "{table}"})
+
+
+def _sqlite_exec(con):
+    """Executes catalogue SQL on SQLite in Data Lake (Compass) mode: ANSI SQL, LIMIT, DATE literals as ISO text."""
+    import re as _re
+
+    def run(sql):
+        sql = _re.sub(r"DATE '(\d{4}-\d{2}-\d{2})'", r"'\1'", sql)
+        cur = con.execute(sql)
+        cols = [c[0].lower() for c in cur.description or []]
+        return [dict(zip(cols, r)) for r in cur.fetchall()]
+    return run
+
+
+def test_version_fallbacks_pick_renamed_columns():
+    """An 'older release' LN schema: catalogue queries fail, auto variants map the columns that exist."""
+    import sqlite3
+    con = sqlite3.connect(":memory:")
+    con.executescript("""
+      CREATE TABLE tttaad100000 (t_comp TEXT, t_nama TEXT);  INSERT INTO tttaad100000 VALUES ('100','HVI');
+      CREATE TABLE tttaad200000 (t_user TEXT, t_nama TEXT, t_stat INT);
+      INSERT INTO tttaad200000 VALUES ('ann','Ann',1),('bob','Bob',2);
+      CREATE TABLE tttadv200000 (t_cpac TEXT, t_cmod TEXT, t_cses TEXT, t_vrc TEXT, t_dsca TEXT);
+      INSERT INTO tttadv200000 VALUES ('td','sls','tdsls4100m000','B61U_a_stnd','std'),('td','sls','tdsls4100m900','B61U_a_cus','custom');
+      CREATE TABLE ttdsls400100 (t_orno TEXT, t_ddat TEXT);
+      INSERT INTO ttdsls400100 VALUES ('1', date('now','-10 day')),('2', date('now','-400 day')),('3', date('now','-1000 day'));
+    """)
+    r = SQLCatalogueRunner("ln", "compass", _sqlite_exec(con), {})
+    ev = r.run(lambda f, m: None)
+    assert ev["companies"][0]["company"] == "100"
+    users = {u["user_id"]: u for u in ev["users"]}
+    assert users["ann"]["status"] == "Active" and users["bob"]["status"] == "Inactive" and users["bob"]["name"] == "Bob"
+    assert [c["name"] for c in ev["customizations"]] == ["tdsls4100m900"]
+    sales = next(t for t in ev["transactions"] if t["document"] == "Sales orders")
+    assert (sales["count_12m"], sales["count_prev_12m"]) == (1, 1)
+    log = {q["key"]: q for q in r.log}
+    assert log["users"]["status"] == "ok" and "auto" in log["users"]["variant"] and "t_nama" in log["users"]["variant"]
+    assert "t_ddat" in log["txn_sales[100]"]["variant"]
+
+
+def test_offline_pack_carries_fallbacks_and_maps_them():
+    pack = zipfile.ZipFile(io.BytesIO(offline.build_pack("csi", "sqlserver")))
+    assert any("users__alt1" in n for n in pack.namelist())
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as out:
+        out.writestr("users__alt1.csv", "UserName,Description,Active,LastLoginDate,SuperUser\nU1,Ann,1,2026-01-01,True\nU2,Bob,0,,False\n")
+    ev = offline.load_package("csi", buf.getvalue())
+    u = {x["user_id"]: x for x in ev["users"]}
+    assert u["U1"]["is_admin"] is True and u["U2"]["status"] == "Inactive" and u["U1"]["last_login"] == "2026-01-01"

@@ -100,3 +100,36 @@ QUERIES = [
      "sql": """SELECT 'Item' AS entity, 'No product code' AS rule, '' AS company, COUNT(*) AS total,
                  SUM(CASE WHEN ISNULL(product_code,'') = '' THEN 1 ELSE 0 END) AS failing FROM {s}item_mst WHERE stat = 'A'"""},
 ]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Version fallbacks (SyteLine 8 / 9 / CSI 10 / CloudSuite); ``auto`` variants pick the columns that exist.
+ALTERNATIVES = {
+    "companies": [{"label": "site table only", "sql": "SELECT site AS company, site_name AS name, '' AS currency, 'Active' AS status FROM {s}site"}],
+    "users": [{"label": "auto: UserNames", "auto": "rows", "table": "{s}UserNames",
+               "cols": {"user_id": ["Username", "UserName", "UserId"], "name": ["UserDesc", "Description", "FullName"],
+                        "status": ["Status", "Active", "UserStatus"], "user_type": ["LicenseType", "UserType", "ModuleLicense"],
+                        "last_login": ["LastLogin", "LastLoginDate", "LastSignOn"], "is_admin": ["SuperUserFlag", "SuperUser", "IsSuperUser"]},
+               "required": ["user_id"], "map_values": {"status": {"0": "Inactive", "False": "Inactive", "*": "Active"},
+                                                        "is_admin": {"1": "1", "True": "1", "*": "0"}}}],
+    "user_roles": [{"label": "GroupNames / GroupId (CSI 10)", "sql": """SELECT u.Username AS user_id, g.GroupName AS role FROM {s}UserGroupMap m
+               JOIN {s}UserNames u ON u.UserId = m.UserId JOIN {s}GroupNames g ON g.GroupId = m.GroupId"""}],
+    "role_functions": [{"label": "GroupNames / GroupId (CSI 10)", "sql": """SELECT g.GroupName AS role, a.ObjectName AS [function], '' AS function_desc, '' AS area
+               FROM {s}AccountAuthorizations a JOIN {s}GroupNames g ON g.GroupId = a.Id WHERE a.UserFlag = 0"""}],
+    "event_handlers": [{"label": "auto: EventHandler", "auto": "rows", "table": "{s}EventHandler",
+                        "cols": {"object_id": ["EventHandlerRowPointer", "RowPointer", "Id"], "name": ["EventName", "Name"],
+                                 "owner": ["AccessAs", "Owner"], "modified": ["RecordDate", "CreateDate", "UpdatedOn"],
+                                 "description": ["Description", "Purpose"]},
+                        "required": ["name"], "const_rows": {"type": "Event handler", "layer": "Extension", "touches_standard": 0, "lines": 0}}],
+    "user_fields": [{"label": "auto: UserDefinedFields", "auto": "rows", "table": "{s}UserDefinedFields",
+                     "cols": {"object_id": ["FieldName", "Name"], "name": ["FieldName", "Name"], "area": ["TableName", "Class", "ClassName"]},
+                     "required": ["name"], "const_rows": {"type": "User-defined field", "layer": "Configuration", "touches_standard": 0, "lines": 0}}],
+    "job_history": [{"label": "auto: BGTaskHistory", "auto": "rows", "table": "{s}BGTaskHistory",
+                     "cols": {"job": ["TaskName", "TaskDescription"], "started": ["StartDate", "SubmissionDate", "StartTime"],
+                              "ended": ["CompletionDate", "EndDate", "CompletionTime"], "result": ["CompletionStatus", "ReturnStatus", "Status"]},
+                     "required": ["job", "started"], "where": "{col:started} >= {d30}", "map_values": {"result": {"0": "OK", "*": "Error"}}}],
+    "txn_fs": [{"label": "auto: fs_sro_mst date column", "auto": "count", "table": "{s}fs_sro_mst", "date": ["open_date", "sro_date", "RecordDate"],
+                "const": {"process": "Service", "document": "Service orders", "company": ""}}],
+    "txn_job": [{"label": "auto: job_mst without type filter", "auto": "count", "table": "{s}job_mst", "date": ["job_date", "RecordDate"],
+                 "const": {"process": "Plan to Produce", "document": "Jobs", "company": ""}}],
+}

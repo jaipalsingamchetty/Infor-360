@@ -94,6 +94,16 @@ def build_pack(product: str, db_type: str, schema_name: str = "", custom_prefixe
             targets = [(q["key"], {})]
             if q.get("per_company"):
                 targets = [(f"{q['key']}__{co}", {"co": co}) for co in (cos or ["{co}"])]
+            # version fallbacks: 'auto: rows' variants export the whole table; columns are mapped on import
+            for i, alt in enumerate(q.get("alternatives", []), 1):
+                if alt.get("auto") != "rows":
+                    continue
+                alt_targets = [(f"{q['key']}__alt{i}", {})] if not q.get("per_company") else \
+                    [(f"{q['key']}__alt{i}__{co}", {"co": co}) for co in (cos or ["{co}"])]
+                for name, extra in alt_targets:
+                    sql = fill(f"SELECT * FROM {alt['table']}", {**runner.values, **extra})
+                    add(f"queries/{name}.sql", f"-- {q['desc']} - fallback for other releases ({alt.get('label', '')}); "
+                                               f"run only if {q['key']} fails\n-- dataset: {q['dataset']}\n{sql}\n")
             for name, extra in targets:
                 sql = fill(raw, {**runner.values, **extra}).strip()
                 if "{co}" not in sql:
@@ -126,7 +136,8 @@ def _read_csv(data: bytes) -> list[dict]:
 
 def load_package(product: str, data: bytes) -> dict:
     """Read a returned zip (or a single CSV) and build the evidence snapshot."""
-    by_key = {q["key"]: q["dataset"] for q in queries_for(product)}
+    qmap = {q["key"]: q for q in queries_for(product)}
+    by_key = {k: q["dataset"] for k, q in qmap.items()}
     raw: dict[str, list] = {k: [] for k in schema.DATASETS}
     log = []
     files: list[tuple[str, bytes]] = []
@@ -141,13 +152,18 @@ def load_package(product: str, data: bytes) -> dict:
         raise ValueError("Upload the zip returned by the collector pack")
     for name, blob in files:
         stem = name[:-4]
-        key, _, co = stem.partition("__")
+        parts = stem.split("__")
+        key = parts[0]
+        alt = next((int(p_[3:]) for p_ in parts[1:] if re.fullmatch(r"alt\d+", p_)), None)
+        co = next((p_ for p_ in parts[1:] if not re.fullmatch(r"alt\d+", p_)), "")
         ds = by_key.get(key) or (key if key in schema.DATASETS else None)
         if not ds:
             log.append({"key": stem, "dataset": "", "status": "skipped", "rows": 0, "ms": 0, "error": "unknown file name", "verify": False})
             continue
         try:
             rows = _read_csv(blob)
+            if alt:
+                rows = map_alternative(qmap[key]["alternatives"][alt - 1], rows, co)
             if co and ds in ("transactions", "data_quality", "sites"):
                 for r in rows:
                     r.setdefault("company", co)
@@ -158,6 +174,32 @@ def load_package(product: str, data: bytes) -> dict:
     ev = assemble(raw, log)
     ev["meta"] = {"product": product, "source": "offline collector package"}
     return ev
+
+
+def map_alternative(spec: dict, rows: list[dict], co: str = "") -> list[dict]:
+    """Map a whole-table export onto a dataset using the alternative's candidate column lists (offline fallback)."""
+    from datetime import date, timedelta
+    if not rows:
+        return []
+    have = {k.lower(): k for k in rows[0].keys()}
+    chosen = {out: next((have[c.lower()] for c in cands if c.lower() in have), None) for out, cands in spec["cols"].items()}
+    if any(chosen.get(r) is None for r in spec.get("required", [])):
+        raise ValueError(f"none of the expected columns found ({spec.get('label', '')})")
+    out = []
+    cutoff = (date.today() - timedelta(days=30)).isoformat()
+    for r in rows:
+        d = {o: (r.get(c, "") if c else "") for o, c in chosen.items()}
+        if "{nonblank:owner}" in spec.get("where", "") and (not str(d.get("owner", "")).strip() or "stnd" in str(d.get("owner", ""))):
+            continue
+        if "{col:started}" in spec.get("where", "") and str(d.get("started", ""))[:10] < cutoff:
+            continue
+        for col, m in spec.get("map_values", {}).items():
+            k = str(d.get(col, "")).strip()
+            d[col] = m.get(k, m.get("*", d.get(col, "")))
+        for col, val in spec.get("const_rows", {}).items():
+            d[col] = str(val).replace("{co}", co)
+        out.append(d)
+    return out
 
 
 def merge_upload(evidence: dict, dataset: str, data: bytes) -> int:

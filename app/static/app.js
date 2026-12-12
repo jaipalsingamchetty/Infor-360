@@ -172,7 +172,7 @@ async function testConn(all) {
   try {
     const W = S.wiz;
     if (all) { const r = await api("/api/connection/selftest", { method: "POST", body: { product: W.product, mode: W.mode, params: connParams() } });
-      out.innerHTML = `<h3>Query self-test</h3>` + tableHTML({ name: "selftest", columns: ["Query", "Dataset", "Status", "Rows", "ms", "Verify", "Error"], rows: r.log.map((q) => [q.key, q.dataset, q.status, q.rows, q.ms, q.verify ? "yes" : "", q.error]) }); wireTables(out); return; }
+      out.innerHTML = `<h3>Query self-test</h3>` + tableHTML({ name: "selftest", columns: ["Query", "Dataset", "Status", "Rows", "ms", "Variant used", "Verify", "Errors (tried variants)"], rows: r.log.map((q) => [q.key, q.dataset, q.status, q.rows, q.ms, q.variant || "", q.verify ? "yes" : "", q.error]) }); wireTables(out); return; }
     const r = await api("/api/connection/test", { method: "POST", body: { product: W.product, mode: W.mode, params: connParams() } });
     out.innerHTML = `<p class="${r.ok ? "ok" : "err"}"><b>${esc(r.message)}</b></p>` + (r.probes ? `<table class="probes"><thead><tr><th>Evidence area</th><th>Status</th><th>Rows</th><th>Error</th></tr></thead><tbody>${r.probes.map((p) => `<tr><td>${esc(p.dataset)}</td><td class="${p.status === "ok" ? "ok" : "err"}">${esc(p.status)}</td><td>${p.rows}</td><td class="small">${esc(p.error)}</td></tr>`).join("")}</tbody></table>` : "");
   } catch (e) { out.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
@@ -260,7 +260,7 @@ async function evidenceView(v, id) {
     <div class="row"><select id="ds" style="max-width:220px">${Object.keys(ds).map((k) => `<option>${k}</option>`).join("")}</select><input type="file" id="dsfile" accept=".csv" style="max-width:300px"><button id="dsup">Upload and re-run</button></div>
     <p class="small muted" id="dscols"></p></div>
     <div class="card"><h2>Datasets collected</h2>${tableHTML({ name: "datasets", columns: ["Dataset", "Rows", "Collected"], rows: e.summary.map((s) => [s.key, s.row_count, s.collected_at]) })}</div>
-    <div class="card"><h2>Query log</h2>${tableHTML({ name: "query_log", columns: ["Query", "Dataset", "Status", "Rows", "ms", "Verify", "Error"], rows: e.query_log.map((q) => [q.key, q.dataset, q.status, q.rows, q.ms, q.verify ? "yes" : "", q.error]) })}</div>`;
+    <div class="card"><h2>Query log</h2>${tableHTML({ name: "query_log", columns: ["Query", "Dataset", "Status", "Rows", "ms", "Variant used", "Verify", "Errors (tried variants)"], rows: e.query_log.map((q) => [q.key, q.dataset, q.status, q.rows, q.ms, q.variant || "", q.verify ? "yes" : "", q.error]) })}</div>`;
   const cols = () => ($("#dscols").textContent = "Columns: " + ds[$("#ds").value].cols.join(", ") + " | " + ds[$("#ds").value].desc);
   $("#ds").onchange = cols; cols();
   $("#dsup").onclick = async () => { const f = $("#dsfile").files[0]; if (!f) return toast("Choose a CSV"); const fd = new FormData(); fd.append("file", f);
