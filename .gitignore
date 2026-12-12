@@ -1,0 +1,8 @@
+.venv/
+.venv-*/
+__pycache__/
+*.pyc
+data/*
+!data/.keep
+wheels/
+.pytest_cache/

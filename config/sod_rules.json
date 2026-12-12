@@ -1,0 +1,60 @@
+{
+  "_comment": "Segregation-of-duties screen. 'activities' maps each product's sessions / programs / forms to a business activity by prefix or exact code (case-insensitive). 'conflicts' are pairs of activities one person should not hold. Indicative only - confirm with a GRC tool.",
+  "activities": {
+    "ln": {
+      "vendor_master": ["tccom4520", "tccom120", "tccom4020"],
+      "customer_master": ["tccom4510", "tccom110", "tccom4010"],
+      "purchase_order": ["tdpur4100", "tdpur4101", "tdpur4500"],
+      "receipt": ["whinh3512", "whinh3112", "tdpur4120"],
+      "ap_invoice": ["tfacp1100", "tfacp2100", "tfacp1101"],
+      "payment": ["tfcmg1209", "tfcmg1220", "tfcmg1240"],
+      "bank_master": ["tfcmg0110", "tccom4125"],
+      "sales_order": ["tdsls4100", "tdsls4101"],
+      "credit": ["tdsls4500", "tccom4512", "tfacr5100"],
+      "ar_receipt": ["tfacr2100", "tfcmg2100"],
+      "journal": ["tfgld1101", "tfgld1102"],
+      "period_close": ["tfgld0105", "tfgld0107"],
+      "item_master": ["tcibd0501", "tcibd0101"],
+      "inventory_adjust": ["whinh5120", "whinh5100"],
+      "cost_price": ["ticpr2200", "ticpr0110"],
+      "price_list": ["tdpcg0131", "tdpcg0130"],
+      "production_order": ["tisfc0101", "tisfc0201"],
+      "user_admin": ["ttaad2100", "ttams", "ttaad1100"]
+    },
+    "m3": {
+      "vendor_master": ["CRS620", "CRS624"], "customer_master": ["CRS610"], "purchase_order": ["PPS200", "PPS170"],
+      "receipt": ["PPS300", "PPS001"], "ap_invoice": ["APS100", "APS110"], "payment": ["APS130", "APS150"],
+      "bank_master": ["CRS692", "CRS690"], "sales_order": ["OIS100", "OIS101"], "credit": ["OIS275", "CRS610/E"],
+      "ar_receipt": ["ARS110", "ARS120"], "journal": ["GLS100", "GLS120"], "period_close": ["CRS750", "GLS840"],
+      "item_master": ["MMS001"], "inventory_adjust": ["MMS850", "MMS360"], "cost_price": ["PCS260", "PCS200"],
+      "price_list": ["OIS017"], "production_order": ["PMS100", "PMS170"], "user_admin": ["MNS150", "SES400", "SES003", "MNS405"]
+    },
+    "csi": {
+      "vendor_master": ["Vendors"], "customer_master": ["Customers"], "purchase_order": ["PurchaseOrders", "PurchaseOrderLines"],
+      "receipt": ["PurchaseOrderReceiving"], "ap_invoice": ["APVouchersAndAdjustments", "APVoucherPosting"],
+      "payment": ["APPaymentGeneration", "APPaymentPosting", "APChecks"], "bank_master": ["BankReconciliations", "BankCodes"],
+      "sales_order": ["CustomerOrders", "CustomerOrderLines"], "credit": ["OrderCreditHoldMaintenance", "CreditHoldReasons"],
+      "ar_receipt": ["ARPayments", "ARPaymentPosting"], "journal": ["JournalEntries", "JournalPosting"],
+      "period_close": ["AccountingPeriods"], "item_master": ["Items"], "inventory_adjust": ["QuantityAdjustment", "MiscellaneousIssue"],
+      "cost_price": ["ItemCostMaintenance", "CostRollup"], "price_list": ["ItemPricing"], "production_order": ["Jobs"],
+      "user_admin": ["Users", "Groups", "GroupAuthorizations", "UserAuthorizations"]
+    }
+  },
+  "conflicts": [
+    {"id": "SOD-01", "a": "vendor_master", "b": "payment", "risk": "Create a fictitious supplier and pay it", "severity": "Critical"},
+    {"id": "SOD-02", "a": "vendor_master", "b": "ap_invoice", "risk": "Create a supplier and enter invoices against it", "severity": "High"},
+    {"id": "SOD-03", "a": "purchase_order", "b": "receipt", "risk": "Order and confirm receipt of goods never delivered", "severity": "High"},
+    {"id": "SOD-04", "a": "purchase_order", "b": "ap_invoice", "risk": "Raise a purchase order and approve its invoice", "severity": "High"},
+    {"id": "SOD-05", "a": "ap_invoice", "b": "payment", "risk": "Enter and pay an invoice without independent review", "severity": "High"},
+    {"id": "SOD-06", "a": "bank_master", "b": "payment", "risk": "Redirect payments to another bank account", "severity": "Critical"},
+    {"id": "SOD-07", "a": "customer_master", "b": "credit", "risk": "Create a customer and release its credit hold", "severity": "Medium"},
+    {"id": "SOD-08", "a": "sales_order", "b": "credit", "risk": "Enter orders and override credit checks", "severity": "High"},
+    {"id": "SOD-09", "a": "ar_receipt", "b": "customer_master", "risk": "Misapply cash and hide it on the customer account", "severity": "Medium"},
+    {"id": "SOD-10", "a": "inventory_adjust", "b": "receipt", "risk": "Receive and write off stock to conceal theft", "severity": "Medium"},
+    {"id": "SOD-11", "a": "cost_price", "b": "inventory_adjust", "risk": "Manipulate inventory valuation", "severity": "Medium"},
+    {"id": "SOD-12", "a": "price_list", "b": "sales_order", "risk": "Change prices and sell at them", "severity": "Medium"},
+    {"id": "SOD-13", "a": "journal", "b": "period_close", "risk": "Post and close periods without review", "severity": "Medium"},
+    {"id": "SOD-14", "a": "user_admin", "b": "payment", "risk": "Grant yourself payment rights", "severity": "Critical"},
+    {"id": "SOD-15", "a": "user_admin", "b": "journal", "risk": "Grant yourself posting rights", "severity": "High"}
+  ]
+}

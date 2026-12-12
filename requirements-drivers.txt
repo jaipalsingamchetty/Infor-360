@@ -1,0 +1,3 @@
+# Database drivers, installed best-effort by start.py; the app starts without them.
+pyodbc>=5.1          # SQL Server (Microsoft ODBC Driver 17/18) and IBM i / Db2 via ODBC
+oracledb>=2.4        # Oracle (thin mode, no Oracle client needed)
